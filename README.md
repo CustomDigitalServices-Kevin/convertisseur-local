@@ -1,5 +1,7 @@
 # Convertisseur local
 
+Comment fonctionne l'outil : [article en français](https://www.custom-digital-services.com/blog/convertisseur-fichiers-webassembly-navigateur/?utm_source=github&utm_medium=readme&utm_campaign=convertisseur-local) · How it works: [English article](https://www.custom-digital-services.com/en-us/blog/convertisseur-fichiers-webassembly-navigateur/?utm_source=github&utm_medium=readme&utm_campaign=convertisseur-local)
+
 Universal file converter that runs **100% in your browser**: PDF, images, Word, Excel. Your files never leave your device. No upload, no server, no account. GDPR-friendly by design.
 
 Un convertisseur de fichiers universel qui fonctionne **100% dans votre navigateur** : PDF, images, Word, Excel. Vos fichiers ne quittent jamais votre appareil. Aucun envoi, aucun serveur, aucun compte.
