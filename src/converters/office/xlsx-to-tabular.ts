@@ -2,7 +2,8 @@
 // file per worksheet (the core protocol supports several `files` in a
 // single ConversionSuccess) — CSV and JSON have no notion of "sheet", so
 // splitting is the only faithful representation.
-import type { ConversionOutputFile } from "../../core/types";
+import type { ConversionNotice, ConversionOutputFile } from "../../core/types";
+import { rowsToJson } from "../shared/tabular-json";
 import { loadWorkbook, sheetToRows } from "./xlsx-shared";
 import { stringifyCsv } from "./csv";
 import { baseName, sanitizeForFilename, MIME_TYPES } from "./naming";
@@ -31,23 +32,10 @@ export function sheetRowsToHtmlTable(rows: readonly (readonly string[])[]): stri
   return `<table>${body}</table>`;
 }
 
-function sheetHtmlDocument(sheetName: string, rows: readonly (readonly string[])[]): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(
+function sheetHtmlDocument(sheetName: string, rows: readonly (readonly string[])[], locale: string): string {
+  return `<!doctype html><html lang="${escapeHtml(locale)}"><head><meta charset="utf-8"><title>${escapeHtml(
     sheetName,
   )}</title></head><body><h1>${escapeHtml(sheetName)}</h1>${sheetRowsToHtmlTable(rows)}</body></html>`;
-}
-
-function rowsToJsonRecords(rows: readonly (readonly string[])[]): Array<Record<string, string>> {
-  const [header, ...dataRows] = rows;
-  if (header === undefined) return [];
-  return dataRows.map((row) => {
-    const record: Record<string, string> = {};
-    header.forEach((key, index) => {
-      const columnKey = key.length > 0 ? key : `column_${String(index + 1)}`;
-      record[columnKey] = row[index] ?? "";
-    });
-    return record;
-  });
 }
 
 function textFile(name: string, mimeType: string, content: string): ConversionOutputFile {
@@ -67,20 +55,20 @@ export async function xlsxToCsvFiles(data: ArrayBuffer, fileName: string): Promi
   );
 }
 
-export async function xlsxToJsonFiles(data: ArrayBuffer, fileName: string): Promise<ConversionOutputFile[]> {
+export async function xlsxToJsonFiles(data: ArrayBuffer, fileName: string, notices = new Set<ConversionNotice>()): Promise<ConversionOutputFile[]> {
   const workbook = await loadWorkbook(data);
   const stem = baseName(fileName);
   const multiSheet = workbook.worksheets.length > 1;
-  return workbook.worksheets.map((worksheet) =>
-    textFile(
+  return workbook.worksheets.map((worksheet) => {
+    return textFile(
       outputName(stem, worksheet.name, multiSheet, "json"),
       MIME_TYPES.json,
-      JSON.stringify(rowsToJsonRecords(sheetToRows(worksheet)), null, 2),
-    ),
-  );
+      rowsToJson(sheetToRows(worksheet), notices),
+    );
+  });
 }
 
-export async function xlsxToHtmlFiles(data: ArrayBuffer, fileName: string): Promise<ConversionOutputFile[]> {
+export async function xlsxToHtmlFiles(data: ArrayBuffer, fileName: string, locale = "en"): Promise<ConversionOutputFile[]> {
   const workbook = await loadWorkbook(data);
   const stem = baseName(fileName);
   const multiSheet = workbook.worksheets.length > 1;
@@ -88,7 +76,7 @@ export async function xlsxToHtmlFiles(data: ArrayBuffer, fileName: string): Prom
     textFile(
       outputName(stem, worksheet.name, multiSheet, "html"),
       MIME_TYPES.html,
-      sheetHtmlDocument(worksheet.name, sheetToRows(worksheet)),
+      sheetHtmlDocument(worksheet.name, sheetToRows(worksheet), locale),
     ),
   );
 }
