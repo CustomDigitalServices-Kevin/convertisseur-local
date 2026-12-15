@@ -3,7 +3,8 @@
 // app CSP and the "never leaves the device" promise intact for the output
 // file itself). Fidelity "high": marked is a conforming CommonMark/GFM
 // parser, nothing about the source structure is approximated.
-import type { ConversionOutputFile } from "../../core/types";
+import type { ConversionNotice, ConversionOutputFile } from "../../core/types";
+import { decodeText } from "../shared/decode-text";
 import { markdownToHtmlBody } from "./pipelines";
 import { baseName, escapeHtml, titleFromFileName, MIME_TYPES } from "./naming";
 import { toArrayBuffer } from "../shared/binary";
@@ -20,13 +21,13 @@ const DOCUMENT_CSS = `
   img { max-width: 100%; }
 `.trim();
 
-export function markdownToHtmlFile(data: ArrayBuffer, fileName: string): ConversionOutputFile {
-  const markdown = new TextDecoder("utf-8").decode(data);
+export function markdownToHtmlFile(data: ArrayBuffer, fileName: string, locale = "en", notices?: Set<ConversionNotice>): ConversionOutputFile {
+  const markdown = decodeText(data, "md", notices);
   const bodyHtml = markdownToHtmlBody(markdown);
   const title = escapeHtml(titleFromFileName(fileName));
 
   const document = `<!doctype html>
-<html lang="en">
+<html lang="${escapeHtml(locale)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
