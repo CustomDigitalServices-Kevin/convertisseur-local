@@ -1,5 +1,6 @@
 import type {
   ConversionErrorCode,
+  ConversionNotice,
   ConversionOutputFile,
   Fidelity,
   FileFormat,
@@ -18,7 +19,7 @@ export type QueueItemStatus =
   | "error"
   | "cancelled";
 
-export type LocalQueueError = "unrecognized-format" | "no-target";
+export type LocalQueueError = "unrecognized-format" | "no-target" | "read-failed";
 
 export interface QueueItem {
   id: string;
@@ -31,6 +32,8 @@ export interface QueueItem {
   status: QueueItemStatus;
   progress: number;
   errorCode: ConversionErrorCode | null;
+  errorLine?: number | null;
+  notices?: ConversionNotice[];
   localError: LocalQueueError | null;
   resultFiles: ConversionOutputFile[] | null;
   fidelity: Fidelity | null;
