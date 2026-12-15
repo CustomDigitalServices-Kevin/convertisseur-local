@@ -37,7 +37,8 @@ import {
   TextRun,
   WidthType,
 } from "docx";
-import type { ConversionOutputFile } from "../../core/types";
+import type { ConversionNotice, ConversionOutputFile } from "../../core/types";
+import { decodeText } from "../shared/decode-text";
 import { baseName, MIME_TYPES } from "./naming";
 import { toArrayBuffer } from "../shared/binary";
 
@@ -277,8 +278,8 @@ function parseMarkdown(markdown: string): Root {
   return unified().use(remarkParse).use(remarkGfm).parse(markdown);
 }
 
-export async function markdownToDocxFile(data: ArrayBuffer, fileName: string): Promise<ConversionOutputFile> {
-  const markdown = new TextDecoder("utf-8").decode(data);
+export async function markdownToDocxFile(data: ArrayBuffer, fileName: string, notices?: Set<ConversionNotice>): Promise<ConversionOutputFile> {
+  const markdown = decodeText(data, "md", notices);
   const tree = parseMarkdown(markdown);
   const counters: ListCounters = { orderedInstance: 0 };
   const children = blockNodesToDocx(tree.children, counters);
