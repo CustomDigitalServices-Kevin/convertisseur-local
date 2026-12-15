@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { unzipSync } from "fflate";
 import { markdownModule } from "./module";
 import { CONVERSIONS } from "../../core/registry";
 import type { ConversionRequest, FileFormat } from "../../core/types";
@@ -10,6 +11,42 @@ function request(source: FileFormat, target: FileFormat, data: ArrayBuffer, file
 }
 
 describe("markdownModule", () => {
+  it("reports Windows decoding for Markdown, HTML and plain text", async () => {
+    const data = new Uint8Array([99, 97, 102, 233]).buffer;
+    for (const [source, target] of [["md", "html"], ["html", "txt"], ["txt", "md"]] as const) {
+      const result = await markdownModule.convert(request(source, target, data, "source"), () => undefined);
+      expect(new TextDecoder().decode(result.files[0]?.data)).toContain("café");
+      expect(result.notices).toEqual(["windows-1252"]);
+    }
+  });
+
+  it("uses the interface language in Markdown HTML output", async () => {
+    const input = request("md", "html", new TextEncoder().encode("Bonjour").buffer, "note.md");
+    input.options = { locale: "fr" };
+    const result = await markdownModule.convert(input, () => undefined);
+    expect(new TextDecoder().decode(result.files[0]?.data)).toContain('<html lang="fr">');
+  });
+
+  it("uses the HTML root language or interface locale throughout EPUB", async () => {
+    for (const [source, text, lang] of [
+      ["html", '<!doctype html><HTML LANG="pt-BR"><body>Olá</body></HTML>', "pt-BR"],
+      ["html", '<p lang="it">Ciao</p>', "fr"],
+      ["md", "Bonjour", "fr"],
+    ] as const) {
+      const input = request(source, "epub", new TextEncoder().encode(text).buffer, "book");
+      input.options = { locale: "fr" };
+      const result = await markdownModule.convert(input, () => undefined);
+      const [file] = result.files;
+      if (file === undefined) throw new Error("Missing EPUB");
+      const entries = unzipSync(new Uint8Array(file.data));
+      const decode = (path: string): string => new TextDecoder().decode(entries["OEBPS/" + path]);
+      expect(decode("content.opf")).toContain("<dc:language>" + lang + "</dc:language>");
+      for (const path of ["nav.xhtml", "chapter-1.xhtml"]) {
+        expect(decode(path)).toContain('lang="' + lang + '"');
+      }
+    }
+  });
+
   it("converts md -> html and reports 100% progress at the end", async () => {
     const progress: number[] = [];
     const result = await markdownModule.convert(
