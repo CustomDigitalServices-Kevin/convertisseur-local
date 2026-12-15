@@ -55,10 +55,10 @@ test("office family: converts a real DOCX to a PDF with extractable size", async
   expect(bytes.length).toBeGreaterThan(500);
 });
 
-test("conversions happen with zero external network requests", async ({ page }) => {
+test("conversions happen with zero external network requests", async ({ page, baseURL }) => {
   const external: string[] = [];
   page.on("request", (request) => {
-    if (!request.url().startsWith("http://localhost")) external.push(request.url());
+    if (baseURL === undefined || !request.url().startsWith(`${baseURL}/`)) external.push(request.url());
   });
   await convertFixture(page, "tiny.png", "jpeg");
   expect(external).toEqual([]);
