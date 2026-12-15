@@ -24,7 +24,9 @@ export { pdfjsLib };
  * (PasswordException / InvalidPDFException) for exactly these cases.
  */
 export async function assertPdfReadable(bytes: ArrayBuffer): Promise<void> {
-  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(bytes) });
+  // pdfjs transfers the buffer it receives to its worker, which detaches it.
+  // qpdf reads the same bytes afterwards, so check a copy.
+  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(bytes.slice(0)) });
   try {
     await loadingTask.promise;
   } catch (error) {
