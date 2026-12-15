@@ -3,8 +3,9 @@
 // tables/emphasis/links/code -- the same tag vocabulary markdownToHtmlBody
 // and htmlToMarkdown already carry) survives, but there is no chapter
 // splitting by heading, no cover image and no embedded fonts.
-import type { ConversionOutputFile } from "../../core/types";
-import { htmlToXhtmlFragment, markdownToHtmlBody } from "./pipelines";
+import type { ConversionNotice, ConversionOutputFile } from "../../core/types";
+import { decodeText } from "../shared/decode-text";
+import { htmlLanguage, htmlToXhtmlFragment, markdownToHtmlBody } from "./pipelines";
 import { buildEpub } from "./epub-builder";
 import type { EpubChapter } from "./epub-builder";
 import { baseName, MIME_TYPES, titleFromFileName } from "./naming";
@@ -14,11 +15,11 @@ function isoModifiedNow(): string {
   return new Date().toISOString().replace(/\.\d+Z$/, "Z");
 }
 
-async function buildSingleChapterEpub(fileName: string, bodyHtml: string): Promise<ConversionOutputFile> {
+async function buildSingleChapterEpub(fileName: string, bodyHtml: string, language: string): Promise<ConversionOutputFile> {
   const title = titleFromFileName(fileName);
   const bodyXhtml = await htmlToXhtmlFragment(bodyHtml);
   const chapter: EpubChapter = { id: "chapter-1", title, bodyXhtml };
-  const epubBuffer = buildEpub(title, crypto.randomUUID(), isoModifiedNow(), [chapter]);
+  const epubBuffer = buildEpub(title, crypto.randomUUID(), isoModifiedNow(), [chapter], language);
   return {
     name: `${baseName(fileName)}.epub`,
     mimeType: MIME_TYPES.epub,
@@ -26,12 +27,12 @@ async function buildSingleChapterEpub(fileName: string, bodyHtml: string): Promi
   };
 }
 
-export async function markdownToEpubFile(data: ArrayBuffer, fileName: string): Promise<ConversionOutputFile> {
-  const markdown = new TextDecoder("utf-8").decode(data);
-  return buildSingleChapterEpub(fileName, markdownToHtmlBody(markdown));
+export async function markdownToEpubFile(data: ArrayBuffer, fileName: string, locale = "en", notices?: Set<ConversionNotice>): Promise<ConversionOutputFile> {
+  const markdown = decodeText(data, "md", notices);
+  return buildSingleChapterEpub(fileName, markdownToHtmlBody(markdown), locale);
 }
 
-export async function htmlToEpubFile(data: ArrayBuffer, fileName: string): Promise<ConversionOutputFile> {
-  const html = new TextDecoder("utf-8").decode(data);
-  return buildSingleChapterEpub(fileName, html);
+export async function htmlToEpubFile(data: ArrayBuffer, fileName: string, locale = "en", notices?: Set<ConversionNotice>): Promise<ConversionOutputFile> {
+  const html = decodeText(data, "html", notices);
+  return buildSingleChapterEpub(fileName, html, htmlLanguage(html) ?? locale);
 }

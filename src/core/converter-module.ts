@@ -1,4 +1,4 @@
-import type { ConversionOutputFile, ConversionRequest, Fidelity } from "./types";
+import type { ConversionRequest, ConversionSuccess } from "./types";
 
 /**
  * Contract implemented by each converter module (pdf, image, office).
@@ -10,5 +10,5 @@ export interface ConverterModule {
   convert: (
     request: ConversionRequest,
     reportProgress: (percent: number) => void,
-  ) => Promise<{ files: ConversionOutputFile[]; fidelity: Fidelity }>;
+  ) => Promise<Omit<ConversionSuccess, "jobId" | "durationMs">>;
 }

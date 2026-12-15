@@ -1,4 +1,4 @@
-import type { FileFormat } from "./types";
+import type { ConversionErrorCode, FileFormat } from "./types";
 
 // Magic-byte signatures checked against the first bytes of the file.
 // Extension alone is never trusted: a renamed .docx stays a zip container.
@@ -14,11 +14,20 @@ const SIGNATURES: Array<{ format: FileFormat; bytes: number[]; offset: number }>
 ];
 
 // Google Drive shortcut extensions: the file is a JSON pointer to the cloud
-// document, never the document itself. Callers surface "gdoc-pointer".
-const GOOGLE_POINTER_EXTENSIONS = new Set(["gdoc", "gsheet", "gslides", "gdraw"]);
+// document, never the document itself.
+const GOOGLE_POINTERS = new Map<string, ConversionErrorCode>([
+  ["gdoc", "gdoc-pointer"],
+  ["gsheet", "gsheet-pointer"],
+  ["gslides", "gslides-pointer"],
+  ["gdraw", "gdraw-pointer"],
+]);
+
+export function googlePointerError(fileName: string): ConversionErrorCode | undefined {
+  return GOOGLE_POINTERS.get(extensionOf(fileName));
+}
 
 export function isGooglePointer(fileName: string): boolean {
-  return GOOGLE_POINTER_EXTENSIONS.has(extensionOf(fileName));
+  return googlePointerError(fileName) !== undefined;
 }
 
 const RIFF = [0x52, 0x49, 0x46, 0x46]; // "RIFF" (webp container)

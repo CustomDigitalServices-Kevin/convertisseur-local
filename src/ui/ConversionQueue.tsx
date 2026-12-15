@@ -8,7 +8,7 @@ import { useLocale } from "../i18n/locale-context";
 import { Dropzone } from "./Dropzone";
 import { FileQueueItem } from "./FileQueueItem";
 import type { QueueItem } from "./queue-types";
-import { buildQueueItem, intersect, isConversionFailure, isFileFormat, runConversion, withoutExtension } from "./queue-utils";
+import { buildQueueItem, canChangeTarget, changeTarget, intersect, isConversionFailure, isFileFormat, runConversion, withoutExtension } from "./queue-utils";
 
 const GHOST_BUTTON =
   "rounded-xl border border-line-strong px-4 py-2 text-sm font-semibold text-muted transition-colors hover:border-faint hover:text-txt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:cursor-not-allowed disabled:opacity-40";
@@ -20,7 +20,7 @@ const SELECT_CLASSES =
   "mt-1 rounded-lg border border-line-strong bg-panel-2 px-2.5 py-1.5 text-sm text-txt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange";
 
 export function ConversionQueue(): ReactElement {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [globalTarget, setGlobalTarget] = useState<FileFormat | "">("");
   const bridgeRef = useRef<WorkerBridge | null>(null);
@@ -42,9 +42,9 @@ export function ConversionQueue(): ReactElement {
 
   const handleTargetChange = useCallback(
     (id: string, target: FileFormat) => {
-      updateItem(id, { targetFormat: target });
+      setQueue((prev) => prev.map((item) => item.id === id ? changeTarget(item, target) : item));
     },
-    [updateItem],
+    [],
   );
 
   const handleRemove = useCallback((id: string) => {
@@ -64,26 +64,21 @@ export function ConversionQueue(): ReactElement {
   const eligibleTargetLists = useMemo(
     () =>
       queue
-        .filter((item) => item.localError === null && item.availableTargets.length > 0)
+        .filter(canChangeTarget)
         .map((item) => item.availableTargets),
     [queue],
   );
   const commonTargets = useMemo(() => intersect(eligibleTargetLists), [eligibleTargetLists]);
+  const selectedTarget = globalTarget !== "" && commonTargets.includes(globalTarget) ? globalTarget : "";
 
   const handleGlobalTargetChange = useCallback((value: string) => {
     if (value === "" || isFileFormat(value)) setGlobalTarget(value);
   }, []);
 
   const handleApplyToAll = useCallback(() => {
-    if (globalTarget === "") return;
-    setQueue((prev) =>
-      prev.map((item) =>
-        item.localError === null && item.availableTargets.includes(globalTarget)
-          ? { ...item, targetFormat: globalTarget }
-          : item,
-      ),
-    );
-  }, [globalTarget]);
+    if (selectedTarget === "") return;
+    setQueue((prev) => prev.map((item) => changeTarget(item, selectedTarget)));
+  }, [selectedTarget]);
 
   const runOne = useCallback(
     (item: QueueItem) => {
@@ -96,9 +91,9 @@ export function ConversionQueue(): ReactElement {
         targetFormat: item.targetFormat,
         data: item.sourceBuffer.slice(0),
         fileName: item.file.name,
-        options: {},
+        options: { locale },
       };
-      updateItem(item.id, { status: "queued", progress: 0 });
+      updateItem(item.id, { status: "queued", progress: 0, errorCode: null, errorLine: null });
       let sawProgress = false;
       runConversion(getBridge(), request, (percent) => {
         if (!sawProgress) {
@@ -114,6 +109,7 @@ export function ConversionQueue(): ReactElement {
             progress: 100,
             resultFiles: result.files,
             fidelity: result.fidelity,
+            notices: result.notices ?? [],
           });
         })
         .catch((failure: unknown) => {
@@ -125,10 +121,10 @@ export function ConversionQueue(): ReactElement {
             updateItem(item.id, { status: "cancelled" });
             return;
           }
-          updateItem(item.id, { status: "error", errorCode: failure.code });
+          updateItem(item.id, { status: "error", errorCode: failure.code, errorLine: failure.line ?? null });
         });
     },
-    [getBridge, updateItem],
+    [getBridge, updateItem, locale],
   );
 
   const handleConvertAll = useCallback(() => {
@@ -171,7 +167,7 @@ export function ConversionQueue(): ReactElement {
                   {t("queue.globalTargetLabel")}
                   <select
                     className={SELECT_CLASSES}
-                    value={globalTarget}
+                    value={selectedTarget}
                     onChange={(event) => {
                       handleGlobalTargetChange(event.target.value);
                     }}
@@ -188,7 +184,7 @@ export function ConversionQueue(): ReactElement {
                 </label>
               )}
               {commonTargets.length > 0 && (
-                <button type="button" className={GHOST_BUTTON} disabled={globalTarget === ""} onClick={handleApplyToAll}>
+                <button type="button" className={GHOST_BUTTON} disabled={selectedTarget === ""} onClick={handleApplyToAll}>
                   {t("queue.applyToAll")}
                 </button>
               )}
@@ -214,6 +210,7 @@ export function ConversionQueue(): ReactElement {
                 onTargetChange={handleTargetChange}
                 onRemove={handleRemove}
                 onDownload={handleDownload}
+                onRetry={runOne}
               />
             ))}
           </ul>

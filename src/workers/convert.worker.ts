@@ -42,7 +42,7 @@ async function runJob(request: ConversionRequest): Promise<void> {
       );
     }
     const module = await loadModule();
-    const { files, fidelity } = await module.convert(request, (percent) => {
+    const result = await module.convert(request, (percent) => {
       scope.postMessage({ kind: "progress", jobId: request.jobId, percent });
     });
     scope.postMessage(
@@ -50,12 +50,11 @@ async function runJob(request: ConversionRequest): Promise<void> {
         kind: "success",
         result: {
           jobId: request.jobId,
-          files,
-          fidelity,
+          ...result,
           durationMs: performance.now() - startedAt,
         },
       },
-      files.map((f) => f.data),
+      result.files.map((f) => f.data),
     );
   } catch (error) {
     const code: ConversionErrorCode =
@@ -64,6 +63,10 @@ async function runJob(request: ConversionRequest): Promise<void> {
     // Technical detail for the browser console only; the UI shows a
     // localized message keyed on `code`.
     console.error(`[convert.worker] ${request.sourceFormat}->${request.targetFormat} failed (${code}): ${detail}`);
-    scope.postMessage({ kind: "failure", failure: { jobId: request.jobId, code, detail } });
+    const line = error instanceof ConversionError ? error.line : undefined;
+    scope.postMessage({
+      kind: "failure",
+      failure: { jobId: request.jobId, code, detail, ...(line === undefined ? {} : { line }) },
+    });
   }
 }

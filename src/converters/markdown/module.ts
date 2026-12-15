@@ -20,7 +20,7 @@
 // uninstalled; the EPUB module below builds the container directly with
 // fflate (epub-builder.ts), which needs no DOM at all.
 import type { ConverterModule } from "../../core/converter-module";
-import type { ConversionOutputFile, ConversionRequest, Fidelity } from "../../core/types";
+import type { ConversionNotice, ConversionOutputFile, ConversionRequest, Fidelity } from "../../core/types";
 import { ConversionError } from "../../core/types";
 import { markdownToHtmlFile } from "./markdown-to-html";
 import { htmlToMarkdownFile, docxToMarkdownFile } from "./html-to-markdown";
@@ -38,35 +38,36 @@ interface ConvertResult {
 async function dispatch(
   request: ConversionRequest,
   reportProgress: (percent: number) => void,
+  notices: Set<ConversionNotice>,
 ): Promise<ConvertResult> {
   const { sourceFormat, targetFormat, data, fileName } = request;
 
   if (sourceFormat === "md" && targetFormat === "html") {
-    return { files: [markdownToHtmlFile(data, fileName)], fidelity: "high" };
+    return { files: [markdownToHtmlFile(data, fileName, request.options.locale, notices)], fidelity: "high" };
   }
   if (sourceFormat === "html" && targetFormat === "md") {
-    return { files: [await htmlToMarkdownFile(data, fileName)], fidelity: "high" };
+    return { files: [await htmlToMarkdownFile(data, fileName, notices)], fidelity: "high" };
   }
   if (sourceFormat === "docx" && targetFormat === "md") {
     return { files: [await docxToMarkdownFile(data, fileName, reportProgress)], fidelity: "preview" };
   }
   if (sourceFormat === "md" && targetFormat === "docx") {
-    return { files: [await markdownToDocxFile(data, fileName)], fidelity: "medium" };
+    return { files: [await markdownToDocxFile(data, fileName, notices)], fidelity: "medium" };
   }
   if (sourceFormat === "md" && targetFormat === "pdf") {
-    return { files: [await markdownToPdfFile(data, fileName)], fidelity: "medium" };
+    return { files: [await markdownToPdfFile(data, fileName, notices)], fidelity: "medium" };
   }
   if (sourceFormat === "txt" && targetFormat === "pdf") {
-    return { files: [await textToPdfFile(data, fileName)], fidelity: "medium" };
+    return { files: [await textToPdfFile(data, fileName, notices)], fidelity: "medium" };
   }
   if (sourceFormat === "md" && targetFormat === "txt") {
-    return { files: [markdownToTextFile(data, fileName)], fidelity: "high" };
+    return { files: [markdownToTextFile(data, fileName, notices)], fidelity: "high" };
   }
   if (sourceFormat === "html" && targetFormat === "txt") {
-    return { files: [htmlToTextFile(data, fileName)], fidelity: "high" };
+    return { files: [htmlToTextFile(data, fileName, notices)], fidelity: "high" };
   }
   if (sourceFormat === "txt" && targetFormat === "md") {
-    return { files: [textToMarkdownFile(data, fileName)], fidelity: "high" };
+    return { files: [textToMarkdownFile(data, fileName, notices)], fidelity: "high" };
   }
   if (sourceFormat === "pdf" && targetFormat === "md") {
     return { files: [await pdfToMarkdownFile(data, fileName, reportProgress)], fidelity: "preview" };
@@ -78,10 +79,10 @@ async function dispatch(
     return { files: [await pdfToTextFile(data, fileName, reportProgress)], fidelity: "preview" };
   }
   if (sourceFormat === "md" && targetFormat === "epub") {
-    return { files: [await markdownToEpubFile(data, fileName)], fidelity: "medium" };
+    return { files: [await markdownToEpubFile(data, fileName, request.options.locale, notices)], fidelity: "medium" };
   }
   if (sourceFormat === "html" && targetFormat === "epub") {
-    return { files: [await htmlToEpubFile(data, fileName)], fidelity: "medium" };
+    return { files: [await htmlToEpubFile(data, fileName, request.options.locale, notices)], fidelity: "medium" };
   }
 
   throw new ConversionError(
@@ -92,8 +93,9 @@ async function dispatch(
 
 export const markdownModule: ConverterModule = {
   async convert(request, reportProgress) {
-    const result = await dispatch(request, reportProgress);
+    const notices = new Set<ConversionNotice>();
+    const result = await dispatch(request, reportProgress, notices);
     reportProgress(100);
-    return result;
+    return { ...result, notices: [...notices] };
   },
 };

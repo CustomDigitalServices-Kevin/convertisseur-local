@@ -4,7 +4,7 @@ import type { MessageKey } from "../i18n/messages";
 import { useLocale } from "../i18n/locale-context";
 import { formatBytes } from "./format-bytes";
 import { FAMILY_CLASSES, UNKNOWN_FAMILY_CLASSES, familyFor } from "./file-family";
-import { isFileFormat } from "./queue-utils";
+import { canChangeTarget, isFileFormat } from "./queue-utils";
 import type { QueueItem, QueueItemStatus } from "./queue-types";
 import { CheckIcon } from "./icons";
 
@@ -16,6 +16,16 @@ const ERROR_MESSAGE_KEYS: Record<ConversionErrorCode, MessageKey> = {
   cancelled: "error.cancelled",
   "internal-error": "error.internal-error",
   "gdoc-pointer": "error.gdoc-pointer",
+  "gsheet-pointer": "error.gsheet-pointer",
+  "gslides-pointer": "error.gslides-pointer",
+  "gdraw-pointer": "error.gdraw-pointer",
+  "invalid-utf8": "error.invalid-utf8",
+  "yaml-key-collision": "error.yaml-key-collision",
+  "invalid-encoding": "error.invalid-encoding",
+  "invalid-xml-output": "error.invalid-xml-output",
+  "undeclared-xml-prefix": "error.undeclared-xml-prefix",
+  "invalid-xml-character": "error.invalid-xml-character",
+  "unclosed-csv-quote": "error.unclosed-csv-quote",
 };
 
 const STATUS_MESSAGE_KEYS: Record<QueueItemStatus, MessageKey> = {
@@ -45,9 +55,13 @@ function isErrorState(item: QueueItem): boolean {
 }
 
 function statusMessage(item: QueueItem, t: (key: MessageKey) => string): string {
+  if (item.localError === "read-failed") return t("error.read-failed");
   if (item.localError === "unrecognized-format") return t("error.unrecognizedFormat");
   if (item.localError === "no-target") return t("queue.noTargets");
-  if (item.status === "error" && item.errorCode !== null) return t(ERROR_MESSAGE_KEYS[item.errorCode]);
+  if (item.status === "error" && item.errorCode !== null) {
+    return t(ERROR_MESSAGE_KEYS[item.errorCode]).replace("{line}", String(item.errorLine ?? "?"));
+  }
+  if (item.status === "idle" && item.targetFormat !== null) return t("queue.status.ready");
   return t(STATUS_MESSAGE_KEYS[item.status]);
 }
 
@@ -56,6 +70,7 @@ interface FileQueueItemProps {
   onTargetChange: (id: string, target: FileFormat) => void;
   onRemove: (id: string) => void;
   onDownload: (item: QueueItem) => void;
+  onRetry?: (item: QueueItem) => void;
 }
 
 export function FileQueueItem({
@@ -63,6 +78,7 @@ export function FileQueueItem({
   onTargetChange,
   onRemove,
   onDownload,
+  onRetry,
 }: FileQueueItemProps): ReactElement {
   const { t } = useLocale();
   const isBusy = item.status === "queued" || item.status === "converting";
@@ -119,6 +135,9 @@ export function FileQueueItem({
               </span>
             )}
           </p>
+          {item.status === "success" && item.notices?.map((notice) => (
+            <p key={notice} className="mt-1 text-[13px] text-orange-light">{t(`notice.${notice}`)}</p>
+          ))}
           {isRunning && (
             <progress className="mt-2 h-1.5 w-full max-w-xs accent-orange" value={item.progress} max={100} />
           )}
@@ -132,7 +151,7 @@ export function FileQueueItem({
             <select
               className="rounded-lg border border-line-strong bg-panel-2 px-2.5 py-1.5 text-sm text-txt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange disabled:opacity-40"
               value={item.targetFormat ?? ""}
-              disabled={isBusy || item.status === "success"}
+              disabled={!canChangeTarget(item)}
               onChange={(event) => {
                 const { value } = event.target;
                 if (isFileFormat(value)) onTargetChange(item.id, value);
@@ -170,6 +189,16 @@ export function FileQueueItem({
               {Math.round(item.progress)}%
             </span>
           </span>
+        )}
+
+        {onRetry && canChangeTarget(item) && (item.status === "error" || item.status === "cancelled") && (
+          <button
+            type="button"
+            className="rounded-lg border border-line-strong px-3.5 py-2 text-sm font-semibold text-txt hover:border-faint"
+            onClick={() => { onRetry(item); }}
+          >
+            {t("queue.retry")}
+          </button>
         )}
 
         {item.status === "success" && (

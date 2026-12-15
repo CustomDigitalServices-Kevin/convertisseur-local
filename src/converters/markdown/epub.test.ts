@@ -25,6 +25,17 @@ describe("markdownToEpubFile", () => {
 });
 
 describe("htmlToEpubFile", () => {
+  it("keeps an explicit empty HTML language undetermined throughout EPUB", async () => {
+    const data = new TextEncoder().encode('<html lang=""><body>Hallo</body></html>').buffer;
+    const file = await htmlToEpubFile(data, "book.html", "fr");
+    const entries = unzipSync(new Uint8Array(file.data));
+    const decode = (path: string): string => textOf(entries["OEBPS/" + path] ?? new Uint8Array());
+    expect(decode("content.opf")).toContain("<dc:language>und</dc:language>");
+    for (const path of ["nav.xhtml", "chapter-1.xhtml"]) {
+      expect(decode(path)).toMatch(/<html [^>]*lang=""/);
+    }
+  });
+
   it("produces a dezippable EPUB without duplicating the html/head/body wrapper", async () => {
     const file = await htmlToEpubFile(loadFixture("sample-rich.html"), "sample-rich.html");
     expect(file.name).toBe("sample-rich.epub");

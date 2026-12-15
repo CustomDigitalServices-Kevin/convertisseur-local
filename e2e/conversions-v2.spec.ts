@@ -46,6 +46,41 @@ test("markdown family: extracts Markdown from a real PDF (preview badge shown)",
   await expect(page.getByText(/Aperçu|Preview/).first()).toBeVisible();
 });
 
+test("the conversion worker reports the opening line of a malformed CSV quote", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "broken.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from('Nom,Ville\nAlice,"Paris\nBob,Lyon'),
+  });
+  const row = page.getByRole("listitem").filter({ hasText: "broken.csv" });
+  await row.getByLabel(/Convertir vers|Convert to/).selectOption("json");
+  await page.getByRole("button", { name: /Convertir tout|Convert all/ }).click();
+  await expect(row.getByText(/guillemet ouvert à la ligne 2\b|quote opened on line 2\b/i)).toBeVisible();
+  await expect(row.getByRole("button", { name: /Réessayer|Retry/ })).toBeVisible();
+});
+
+test("the conversion worker returns all three CSV notices on the completed row", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "notices.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from('Code;"Nom\ncomplet";"Nom\ncomplet"\nA;René;Martin;Paris', "latin1"),
+  });
+  const row = page.getByRole("listitem").filter({ hasText: "notices.csv" });
+  await row.getByLabel(/Convertir vers|Convert to/).selectOption("json");
+  await page.getByRole("button", { name: /Convertir tout|Convert all/ }).click();
+  await expect(row.getByText(/^(Terminé|Done)$/)).toBeVisible();
+  await expect(row.getByText(/colonnes ont été renommées|columns were renamed/i)).toBeVisible();
+  await expect(row.getByText(/colonnes ont été ajoutées|columns were added/i)).toBeVisible();
+  await expect(row.getByText(/Windows-1252/)).toBeVisible();
+  const pending = page.waitForEvent("download");
+  await row.getByRole("button", { name: /^(Télécharger|Download)$/ }).click();
+  expect(JSON.parse((await downloadedBytes(await pending)).toString("utf8"))).toEqual([
+    { Code: "A", "Nom\ncomplet": "René", "Nom\ncomplet_2": "Martin", column_4: "Paris" },
+  ]);
+});
+
 test("data family: converts YAML to JSON with preserved types", async ({ page }) => {
   const download = await convertFixture(page, "config.yaml", "json");
   const parsed: unknown = JSON.parse((await downloadedBytes(download)).toString("utf8"));

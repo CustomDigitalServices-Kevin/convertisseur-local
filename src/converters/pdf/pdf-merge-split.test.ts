@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
-import initQpdf from "@jspawn/qpdf-wasm/qpdf.mjs";
+import initQpdf from "@jspawn/qpdf-wasm/qpdf.js";
 import { buildQpdfArgs } from "./pdf-merge-split";
 
 // mergeOrSplitPdf() itself cannot run under Vitest: it loads qpdf-wasm's

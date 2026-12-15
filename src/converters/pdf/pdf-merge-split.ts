@@ -1,4 +1,8 @@
-import initQpdf from "@jspawn/qpdf-wasm/qpdf.mjs";
+// Import the CommonJS glue directly. The package root (qpdf.mjs) expects
+// qpdf.js to run as a classic script; once bundled, it throws "createModule is
+// not defined" in the worker. Node takes another branch of that wrapper, so
+// only the browser scenario in e2e/conversions.spec.ts covers this.
+import initQpdf from "@jspawn/qpdf-wasm/qpdf.js";
 import qpdfWasmUrl from "@jspawn/qpdf-wasm/qpdf.wasm?url";
 import type { ConversionOutputFile, ConversionRequest, Fidelity } from "../../core/types";
 import { ConversionError } from "../../core/types";

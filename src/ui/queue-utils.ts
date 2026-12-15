@@ -1,4 +1,4 @@
-import { detectFormat, isGooglePointer } from "../core/detect";
+import { detectFormat, googlePointerError } from "../core/detect";
 import { targetsFor } from "../core/registry";
 import { WorkerBridge } from "../core/worker-bridge";
 import { FILE_FORMATS } from "../core/types";
@@ -47,57 +47,48 @@ export function intersect(lists: FileFormat[][]): FileFormat[] {
 
 /** Reads a dropped File, detects its format and resolves its possible targets. */
 export async function buildQueueItem(file: File): Promise<QueueItem> {
-  const buffer = await file.arrayBuffer();
-  // Google Drive shortcuts contain no document at all: surface the dedicated
-  // explanation instead of a generic "unrecognized format".
-  if (isGooglePointer(file.name)) {
-    return {
-      id: nextId("file"),
-      file,
-      sourceBuffer: null,
-      sourceFormat: null,
-      targetFormat: null,
-      availableTargets: [],
-      status: "error",
-      progress: 0,
-      errorCode: "gdoc-pointer",
-      localError: null,
-      resultFiles: null,
-      fidelity: null,
-    };
-  }
-  const sourceFormat = detectFormat(file.name, buffer);
-  if (sourceFormat === null) {
-    return {
-      id: nextId("file"),
-      file,
-      sourceBuffer: null,
-      sourceFormat: null,
-      targetFormat: null,
-      availableTargets: [],
-      status: "error",
-      progress: 0,
-      errorCode: null,
-      localError: "unrecognized-format",
-      resultFiles: null,
-      fidelity: null,
-    };
-  }
-  const availableTargets = targetsFor(sourceFormat);
-  return {
+  const item: QueueItem = {
     id: nextId("file"),
     file,
-    sourceBuffer: buffer,
-    sourceFormat,
+    sourceBuffer: null,
+    sourceFormat: null,
     targetFormat: null,
-    availableTargets,
-    status: availableTargets.length === 0 ? "error" : "idle",
+    availableTargets: [],
+    status: "error",
     progress: 0,
-    errorCode: null,
-    localError: availableTargets.length === 0 ? "no-target" : null,
+    errorCode: googlePointerError(file.name) ?? null,
+    localError: null,
     resultFiles: null,
     fidelity: null,
   };
+  if (item.errorCode !== null) return item;
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await file.arrayBuffer();
+  } catch {
+    return { ...item, localError: "read-failed" };
+  }
+  const sourceFormat = detectFormat(file.name, buffer);
+  if (sourceFormat === null) return { ...item, localError: "unrecognized-format" };
+  const availableTargets = targetsFor(sourceFormat);
+  return {
+    ...item,
+    sourceBuffer: buffer,
+    sourceFormat,
+    availableTargets,
+    status: availableTargets.length === 0 ? "error" : "idle",
+    localError: availableTargets.length === 0 ? "no-target" : null,
+  };
+}
+
+export function canChangeTarget(item: QueueItem): boolean {
+  return item.localError === null && item.availableTargets.length > 0 &&
+    (item.status === "idle" || item.status === "error" || item.status === "cancelled");
+}
+
+export function changeTarget(item: QueueItem, target: FileFormat): QueueItem {
+  if (!canChangeTarget(item) || !item.availableTargets.includes(target) || item.targetFormat === target) return item;
+  return { ...item, targetFormat: target, status: "idle", progress: 0, errorCode: null, errorLine: null };
 }
 
 /**

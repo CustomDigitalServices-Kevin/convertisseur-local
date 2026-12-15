@@ -26,8 +26,13 @@ export class WorkerBridge {
     const worker = new Worker(new URL("../workers/convert.worker.ts", import.meta.url), {
       type: "module",
     });
+    const fail = (event: Event): void => {
+      if (this.worker === worker) this.terminate("internal-error", `Worker ${event.type}`);
+    };
+    worker.addEventListener("error", fail);
+    worker.addEventListener("messageerror", fail);
     worker.addEventListener("message", (event: MessageEvent<WorkerOutbound>) => {
-      this.handleMessage(event.data);
+      if (this.worker === worker) this.handleMessage(event.data);
     });
     this.worker = worker;
     return worker;
@@ -67,12 +72,16 @@ export class WorkerBridge {
   }
 
   cancelAll(): void {
+    this.terminate("cancelled", "Cancelled by user");
+  }
+
+  private terminate(code: "cancelled" | "internal-error", detail: string): void {
     if (this.worker !== null) {
       this.worker.terminate();
       this.worker = null;
     }
     for (const [jobId, job] of this.pending) {
-      job.reject({ jobId, code: "cancelled", detail: "Cancelled by user" });
+      job.reject({ jobId, code, detail });
     }
     this.pending.clear();
   }
