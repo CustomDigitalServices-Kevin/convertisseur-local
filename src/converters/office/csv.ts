@@ -7,6 +7,8 @@
 // BEFORE RFC 4180 quoting is applied, so the apostrophe survives as literal
 // content inside the quoted field rather than sitting outside it.
 
+import { ConversionError } from "../../core/types";
+
 export type CsvDelimiter = "," | ";";
 
 const FORMULA_TRIGGER = /^[=+\-@\t\r\n]/;
@@ -75,6 +77,7 @@ export function parseCsv(text: string): ParsedCsv {
   let field = "";
   let inQuotes = false;
   let index = 0;
+  let quoteStart = 0;
 
   const pushField = (): void => {
     row.push(field);
@@ -106,6 +109,7 @@ export function parseCsv(text: string): ParsedCsv {
     }
     if (char === '"') {
       inQuotes = true;
+      quoteStart = index;
       index += 1;
       continue;
     }
@@ -127,6 +131,10 @@ export function parseCsv(text: string): ParsedCsv {
     }
     field += char;
     index += 1;
+  }
+  if (inQuotes) {
+    const line = text.slice(0, quoteStart).split(/\r\n|\r|\n/).length;
+    throw new ConversionError("unclosed-csv-quote", "Unclosed CSV quote opened on line " + String(line), line);
   }
   if (field.length > 0 || row.length > 0) pushRow();
 
