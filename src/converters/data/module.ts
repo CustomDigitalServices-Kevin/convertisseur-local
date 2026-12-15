@@ -1,7 +1,8 @@
 // Data converter module (T11): YAML<->JSON, XML<->JSON, JSON<->CSV.
 // Registered in ../../workers/module-loaders.ts under "data".
 import type { ConverterModule } from "../../core/converter-module";
-import type { ConversionOutputFile, ConversionRequest } from "../../core/types";
+import type { ConversionNotice, ConversionOutputFile, ConversionRequest } from "../../core/types";
+import { decodeText } from "../shared/decode-text";
 import { ConversionError } from "../../core/types";
 import { toArrayBuffer } from "../shared/binary";
 import { csvToJson, jsonToCsv } from "./json-csv";
@@ -33,9 +34,9 @@ function textFile(fileName: string, extension: DataExtension, content: string): 
   };
 }
 
-function dispatch(request: ConversionRequest): ConversionOutputFile[] {
+function dispatch(request: ConversionRequest, notices: Set<ConversionNotice>): ConversionOutputFile[] {
   const { sourceFormat, targetFormat, data, fileName } = request;
-  const text = new TextDecoder("utf-8").decode(data);
+  const text = decodeText(data, sourceFormat, notices);
 
   if (sourceFormat === "yaml" && targetFormat === "json") {
     return [textFile(fileName, "json", yamlToJson(text))];
@@ -53,7 +54,7 @@ function dispatch(request: ConversionRequest): ConversionOutputFile[] {
     return [textFile(fileName, "csv", jsonToCsv(text))];
   }
   if (sourceFormat === "csv" && targetFormat === "json") {
-    return [textFile(fileName, "json", csvToJson(text))];
+    return [textFile(fileName, "json", csvToJson(text, notices))];
   }
 
   throw new ConversionError(
@@ -73,9 +74,10 @@ export const dataModule: ConverterModule = {
   convert(request, reportProgress) {
     reportProgress(20);
     try {
-      const files = dispatch(request);
+      const notices = new Set<ConversionNotice>();
+      const files = dispatch(request, notices);
       reportProgress(100);
-      return Promise.resolve({ files, fidelity: "high" });
+      return Promise.resolve({ files, fidelity: "high", notices: [...notices] });
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
