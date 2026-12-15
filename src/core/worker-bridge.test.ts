@@ -5,18 +5,14 @@ import type { ConversionRequest, WorkerInbound, WorkerOutbound } from "./types";
 // Simulates the conversion worker: records inbound messages and lets tests
 // emit outbound protocol messages. happy-dom has no real Worker, so the
 // protocol itself is what we exercise here; the real worker runs in E2E.
-class FakeWorker {
+class FakeWorker extends EventTarget {
   static instances: FakeWorker[] = [];
   readonly sent: WorkerInbound[] = [];
   terminated = false;
-  private listener: ((event: MessageEvent<WorkerOutbound>) => void) | null = null;
 
   constructor() {
+    super();
     FakeWorker.instances.push(this);
-  }
-
-  addEventListener(_type: string, listener: (event: MessageEvent<WorkerOutbound>) => void): void {
-    this.listener = listener;
   }
 
   postMessage(message: WorkerInbound): void {
@@ -28,7 +24,7 @@ class FakeWorker {
   }
 
   emit(message: WorkerOutbound): void {
-    this.listener?.({ data: message } as MessageEvent<WorkerOutbound>);
+    this.dispatchEvent(new MessageEvent("message", { data: message }));
   }
 }
 
@@ -54,6 +50,25 @@ function setup(): WorkerBridge {
 }
 
 describe("WorkerBridge", () => {
+  it.each(["error", "messageerror"])("rejects all jobs on %s and replaces the worker on retry", async (type) => {
+    const bridge = setup();
+    const first = bridge.convert(makeRequest("first"));
+    const second = bridge.convert(makeRequest("second"));
+    const worker = FakeWorker.instances[0];
+    worker?.dispatchEvent(new Event(type));
+    expect(worker?.terminated).toBe(true);
+    await expect(first).rejects.toMatchObject({ jobId: "first", code: "internal-error" });
+    await expect(second).rejects.toMatchObject({ jobId: "second", code: "internal-error" });
+    expect(FakeWorker.instances).toHaveLength(1);
+    const retry = bridge.convert(makeRequest("first"));
+    worker?.dispatchEvent(new Event(type));
+    FakeWorker.instances[1]?.emit({
+      kind: "success",
+      result: { jobId: "first", files: [], fidelity: "high", durationMs: 1 },
+    });
+    await expect(retry).resolves.toMatchObject({ jobId: "first" });
+  });
+
   it("resolves with the result when the worker reports success", async () => {
     const bridge = setup();
     const promise = bridge.convert(makeRequest("job-1"));
