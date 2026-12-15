@@ -24,9 +24,9 @@ function chapterFileName(chapter: EpubChapter): string {
   return `${chapter.id}.xhtml`;
 }
 
-function chapterDocument(chapter: EpubChapter): string {
+function chapterDocument(chapter: EpubChapter, language: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="${escapeHtml(language)}">
 <head><meta charset="utf-8" /><title>${escapeHtml(chapter.title)}</title></head>
 <body>
 ${chapter.bodyXhtml}
@@ -35,12 +35,12 @@ ${chapter.bodyXhtml}
 `;
 }
 
-function navDocument(title: string, chapters: readonly EpubChapter[]): string {
+function navDocument(title: string, chapters: readonly EpubChapter[], language: string): string {
   const items = chapters
     .map((chapter) => `      <li><a href="${chapterFileName(chapter)}">${escapeHtml(chapter.title)}</a></li>`)
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${escapeHtml(language)}">
 <head><meta charset="utf-8" /><title>${escapeHtml(title)}</title></head>
 <body>
   <nav epub:type="toc" id="toc">
@@ -54,7 +54,7 @@ ${items}
 `;
 }
 
-function packageDocument(title: string, uuid: string, modified: string, chapters: readonly EpubChapter[]): string {
+function packageDocument(title: string, uuid: string, modified: string, chapters: readonly EpubChapter[], language: string): string {
   const manifestChapters = chapters
     .map(
       (chapter) =>
@@ -68,7 +68,7 @@ function packageDocument(title: string, uuid: string, modified: string, chapters
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="book-id">urn:uuid:${uuid}</dc:identifier>
     <dc:title>${escapeHtml(title)}</dc:title>
-    <dc:language>en</dc:language>
+    <dc:language>${escapeHtml(language || "und")}</dc:language>
     <meta property="dcterms:modified">${modified}</meta>
   </metadata>
   <manifest>
@@ -96,15 +96,15 @@ const CONTAINER_XML = `<?xml version="1.0" encoding="UTF-8"?>
  * recognize the file by peeking its first bytes without inflating anything
  * (the same convention Java JAR/ODF containers use).
  */
-export function buildEpub(title: string, uuid: string, modified: string, chapters: readonly EpubChapter[]): ArrayBuffer {
+export function buildEpub(title: string, uuid: string, modified: string, chapters: readonly EpubChapter[], language = "en"): ArrayBuffer {
   const entries: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {
     mimetype: [new TextEncoder().encode("application/epub+zip"), { level: 0 }],
     "META-INF/container.xml": new TextEncoder().encode(CONTAINER_XML),
-    "OEBPS/content.opf": new TextEncoder().encode(packageDocument(title, uuid, modified, chapters)),
-    "OEBPS/nav.xhtml": new TextEncoder().encode(navDocument(title, chapters)),
+    "OEBPS/content.opf": new TextEncoder().encode(packageDocument(title, uuid, modified, chapters, language)),
+    "OEBPS/nav.xhtml": new TextEncoder().encode(navDocument(title, chapters, language)),
   };
   for (const chapter of chapters) {
-    entries[`OEBPS/${chapterFileName(chapter)}`] = new TextEncoder().encode(chapterDocument(chapter));
+    entries[`OEBPS/${chapterFileName(chapter)}`] = new TextEncoder().encode(chapterDocument(chapter, language));
   }
 
   const zipped = zipSync(entries, { level: 6 });
