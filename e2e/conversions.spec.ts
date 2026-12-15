@@ -3,6 +3,7 @@ import type { Download, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PDFDocument } from "pdf-lib";
 
 // One real conversion per family (PDF, image, office) through the actual UI,
 // real worker, real WASM chunks — this is the coverage the unit tests could
@@ -39,6 +40,12 @@ test("PDF family: converts a real 3-page PDF to PNG images (zip)", async ({ page
   // 3 pages -> multiple files -> the UI packages them as a ZIP (PK header).
   expect(bytes.subarray(0, 2).toString("latin1")).toBe("PK");
   expect(bytes.length).toBeGreaterThan(1000);
+});
+
+test("PDF family: rewrites a real 3-page PDF through qpdf", async ({ page }) => {
+  const download = await convertFixture(page, "valid-3page.pdf", "pdf");
+  const bytes = await downloadedBytes(download);
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
 });
 
 test("image family: converts a real PNG to WebP", async ({ page }) => {
