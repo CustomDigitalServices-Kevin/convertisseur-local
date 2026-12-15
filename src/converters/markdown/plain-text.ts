@@ -1,7 +1,8 @@
 // MD -> TXT, HTML -> TXT (both go through the same AST-based
 // htmlToPlainText -- MD is converted to HTML by marked real tokenizer
 // first, never regexed) and TXT -> MD (trivial structural passthrough).
-import type { ConversionOutputFile } from "../../core/types";
+import type { ConversionNotice, ConversionOutputFile } from "../../core/types";
+import { decodeText } from "../shared/decode-text";
 import { htmlToPlainText, markdownToHtmlBody } from "./pipelines";
 import { baseName, MIME_TYPES } from "./naming";
 import { toArrayBuffer } from "../shared/binary";
@@ -14,14 +15,14 @@ function toTextFile(fileName: string, text: string): ConversionOutputFile {
   };
 }
 
-export function markdownToTextFile(data: ArrayBuffer, fileName: string): ConversionOutputFile {
-  const markdown = new TextDecoder("utf-8").decode(data);
+export function markdownToTextFile(data: ArrayBuffer, fileName: string, notices?: Set<ConversionNotice>): ConversionOutputFile {
+  const markdown = decodeText(data, "md", notices);
   const html = markdownToHtmlBody(markdown);
   return toTextFile(fileName, htmlToPlainText(html));
 }
 
-export function htmlToTextFile(data: ArrayBuffer, fileName: string): ConversionOutputFile {
-  const html = new TextDecoder("utf-8").decode(data);
+export function htmlToTextFile(data: ArrayBuffer, fileName: string, notices?: Set<ConversionNotice>): ConversionOutputFile {
+  const html = decodeText(data, "html", notices);
   return toTextFile(fileName, htmlToPlainText(html));
 }
 
@@ -46,8 +47,8 @@ function escapeLeadingMarkdownSyntax(line: string): string {
  * purely because of their position at the start of a line (a literal dash
  * bullet or hash heading typed in plain prose must not turn into one).
  */
-export function textToMarkdownFile(data: ArrayBuffer, fileName: string): ConversionOutputFile {
-  const text = new TextDecoder("utf-8").decode(data);
+export function textToMarkdownFile(data: ArrayBuffer, fileName: string, notices?: Set<ConversionNotice>): ConversionOutputFile {
+  const text = decodeText(data, "txt", notices);
   const markdown = text
     .split("\n")
     .map((line) => escapeLeadingMarkdownSyntax(line.replace(/\r$/, "")))
