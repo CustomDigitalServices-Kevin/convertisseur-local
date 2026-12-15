@@ -1,12 +1,13 @@
 // CSV -> XLSX. Delimiter (comma vs semicolon) is auto-detected by parseCsv.
 import ExcelJS from "exceljs";
-import type { ConversionOutputFile } from "../../core/types";
+import type { ConversionNotice, ConversionOutputFile } from "../../core/types";
+import { decodeText } from "../shared/decode-text";
 import { parseCsv } from "./csv";
 import { writeWorkbookToArrayBuffer } from "./xlsx-shared";
 import { baseName, MIME_TYPES } from "./naming";
 
-export async function csvToXlsxFiles(data: ArrayBuffer, fileName: string): Promise<ConversionOutputFile[]> {
-  const text = new TextDecoder("utf-8").decode(data);
+export async function csvToXlsxFiles(data: ArrayBuffer, fileName: string, notices?: Set<ConversionNotice>): Promise<ConversionOutputFile[]> {
+  const text = decodeText(data, "csv", notices);
   const { rows } = parseCsv(text);
 
   const workbook = new ExcelJS.Workbook();
