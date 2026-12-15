@@ -4,7 +4,7 @@
 // direct calls: FS.writeFile/readFile are the standard Emscripten virtual
 // filesystem, callMain runs the qpdf CLI and returns its exit code, and
 // locateFile resolves the companion .wasm binary URL.
-declare module "@jspawn/qpdf-wasm/qpdf.mjs" {
+declare module "@jspawn/qpdf-wasm/qpdf.js" {
   interface QpdfFileSystem {
     writeFile(path: string, data: Uint8Array): void;
     readFile(path: string): Uint8Array;
