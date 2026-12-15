@@ -7,7 +7,8 @@
 // office module for the same, already-accepted boundary): page geometry,
 // most inline styling, images and headers/footers do not survive.
 import mammoth from "mammoth";
-import type { ConversionOutputFile } from "../../core/types";
+import type { ConversionNotice, ConversionOutputFile } from "../../core/types";
+import { decodeText } from "../shared/decode-text";
 import { ConversionError } from "../../core/types";
 import { htmlToMarkdown } from "./pipelines";
 import { baseName, MIME_TYPES } from "./naming";
@@ -22,8 +23,8 @@ function toMarkdownFile(fileName: string, markdown: string): ConversionOutputFil
   };
 }
 
-export async function htmlToMarkdownFile(data: ArrayBuffer, fileName: string): Promise<ConversionOutputFile> {
-  const html = new TextDecoder("utf-8").decode(data);
+export async function htmlToMarkdownFile(data: ArrayBuffer, fileName: string, notices?: Set<ConversionNotice>): Promise<ConversionOutputFile> {
+  const html = decodeText(data, "html", notices);
   const markdown = await htmlToMarkdown(html);
   return toMarkdownFile(fileName, markdown);
 }
