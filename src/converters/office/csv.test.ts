@@ -75,6 +75,18 @@ describe("detectDelimiter", () => {
 });
 
 describe("parseCsv", () => {
+  it("keeps the first-line delimiter and accepts text after a closing quote", () => {
+    expect(parseCsv('Note\nParis;Lyon\n"Dupont, Alice",France').rows).toEqual([
+      ["Note"], ["Paris;Lyon"], ["Dupont, Alice", "France"],
+    ]);
+    expect(parseCsv('Nom,Ville\n"Alice"X,"Paris" ').rows).toEqual([["Nom", "Ville"], ["AliceX", "Paris "]]);
+  });
+
+  it("reports the physical opening line of an unclosed CSV quote", () => {
+    expect(() => parseCsv('Name,City\r\nA,"a\r\nb"\r\nB,"Paris\r\nC,Lyon'))
+      .toThrowError(/line 4\b/);
+  });
+
   it("parses a simple comma CSV", () => {
     const { rows, delimiter } = parseCsv("a,b,c\n1,2,3\n");
     expect(delimiter).toBe(",");
