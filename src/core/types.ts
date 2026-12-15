@@ -42,6 +42,7 @@ export interface ConversionRequest {
 }
 
 export interface ConversionOptions {
+  locale?: "fr" | "en";
   /** 0..1 quality for lossy image targets (jpeg/webp/avif). */
   quality?: number;
   /** Render scale for PDF page rasterization (1 = 72 dpi base). */
@@ -66,7 +67,10 @@ export interface ConversionOutputFile {
   data: ArrayBuffer;
 }
 
+export type ConversionNotice = "columns-renamed" | "columns-added" | "windows-1252";
+
 export interface ConversionSuccess {
+  notices?: ConversionNotice[];
   jobId: string;
   files: ConversionOutputFile[];
   fidelity: Fidelity;
@@ -75,6 +79,7 @@ export interface ConversionSuccess {
 }
 
 export interface ConversionFailure {
+  line?: number;
   jobId: string;
   /** Stable machine-readable code; the UI maps codes to localized messages. */
   code: ConversionErrorCode;
@@ -89,10 +94,17 @@ export type ConversionErrorCode =
   | "file-too-large"
   | "cancelled"
   | "internal-error"
-  // Google Drive shortcut files (.gdoc/.gsheet/.gslides) contain only a JSON
-  // pointer to the cloud document — there is nothing local to convert. The UI
-  // maps this to an explanatory message ("export as DOCX from Google Docs").
-  | "gdoc-pointer";
+  | "invalid-utf8"
+  | "yaml-key-collision"
+  | "invalid-encoding"
+  | "invalid-xml-output"
+  | "undeclared-xml-prefix"
+  | "invalid-xml-character"
+  | "unclosed-csv-quote"
+  | "gdoc-pointer"
+  | "gsheet-pointer"
+  | "gslides-pointer"
+  | "gdraw-pointer";
 
 /** Messages sent from the main thread to a conversion worker. */
 export type WorkerInbound =
@@ -108,7 +120,7 @@ export type WorkerOutbound =
 export class ConversionError extends Error {
   readonly code: ConversionErrorCode;
 
-  constructor(code: ConversionErrorCode, detail: string) {
+  constructor(code: ConversionErrorCode, detail: string, readonly line?: number) {
     super(detail);
     this.name = "ConversionError";
     this.code = code;
