@@ -16,6 +16,13 @@ import remarkStringify from "remark-stringify";
 import { toText } from "hast-util-to-text";
 import { marked } from "marked";
 
+export function htmlLanguage(html: string): string | undefined {
+  const tree = unified().use(rehypeParse, { fragment: false }).parse(html);
+  const root = tree.children.find((node) => node.type === "element" && node.tagName === "html");
+  const lang = root?.type === "element" ? root.properties.lang : undefined;
+  return typeof lang === "string" ? lang.trim() : undefined;
+}
+
 /** MD -> HTML body fragment (not a full document -- callers wrap it). */
 export function markdownToHtmlBody(markdown: string): string {
   return marked.parse(markdown, { async: false, gfm: true, breaks: false });
